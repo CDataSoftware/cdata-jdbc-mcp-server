@@ -51,10 +51,19 @@
 
 
     <dependencies>
+        <!-- mcp-json-jackson2 pulls in mcp-core and keeps JSON on Jackson 2
+             (the default 'mcp' bundle would pull Jackson 3 instead). -->
         <dependency>
             <groupId>io.modelcontextprotocol.sdk</groupId>
-            <artifactId>mcp</artifactId>
-            <version>0.8.1</version>
+            <artifactId>mcp-json-jackson2</artifactId>
+            <version>2.0.0</version>
+        </dependency>
+        <!-- Used directly by JsonSchemaBuilder; pinned so we don't rely on the
+             transitive version from mcp-json-jackson2. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>2.18.3</version>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>

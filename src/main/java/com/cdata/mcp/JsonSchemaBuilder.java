@@ -36,7 +36,11 @@ public class JsonSchemaBuilder {
     return this;
   }
 
-  public String build() throws Exception {
+  /**
+   * Builds the schema as a {@code Map}, which is what {@code McpSchema.Tool}
+   * expects for its input schema as of the MCP SDK 2.x.
+   */
+  public Map<String, Object> buildMap() {
     Map<String, Object> props = new LinkedHashMap<>();
     for ( Property p : this.properties ) {
       Map<String, Object> prop = new LinkedHashMap<>();
@@ -52,7 +56,11 @@ public class JsonSchemaBuilder {
     obj.put("type", OBJECT);
     obj.put("properties", props);
     obj.put("required", this.required);
-    return new ObjectMapper().writeValueAsString(obj);
+    return obj;
+  }
+
+  public String build() throws Exception {
+    return new ObjectMapper().writeValueAsString(buildMap());
   }
 
 

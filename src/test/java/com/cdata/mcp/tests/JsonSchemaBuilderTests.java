@@ -43,6 +43,21 @@ public class JsonSchemaBuilderTests {
     Assert.assertEquals("my desc", myprop.get("description"));
   }
 
+  @Test
+  public void buildMapReturnsSchemaWithRequired() {
+    JsonSchemaBuilder builder = new JsonSchemaBuilder();
+    builder.addString("table", "the table").required("table");
+    Map<String, Object> obj = builder.buildMap();
+
+    Assert.assertEquals(JsonSchemaBuilder.SCHEMA_REF, obj.get("$schema"));
+    Assert.assertEquals(JsonSchemaBuilder.OBJECT, obj.get("type"));
+    Map<String, Object> props = (Map<String, Object>)obj.get("properties");
+    Map<String, Object> table = (Map<String, Object>)props.get("table");
+    Assert.assertEquals(JsonSchemaBuilder.STRING, table.get("type"));
+    Assert.assertEquals("the table", table.get("description"));
+    Assert.assertTrue(((java.util.List<?>)obj.get("required")).contains("table"));
+  }
+
   private Map<String, Object> deserialize(String result) throws Exception {
     TypeFactory factory = TypeFactory.defaultInstance();
     MapType type = factory.constructMapType(HashMap.class, String.class, Object.class);
