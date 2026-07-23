@@ -20,7 +20,6 @@ public class Program {
   private ServerMcpTransport transport;
   private Config config;
   private McpSyncServer mcpServer;
-  private static final boolean STDIO = true;
 
   public void init(String configPath) throws Exception {
     this.config = new Config();
@@ -59,25 +58,20 @@ public class Program {
       System.err.println("Usage: <properties-file-path>");
       System.exit(-1);
     }
-    String path = args[0];
 
     final Program p = new Program();
     p.init(args[0]);
     p.configureMcp();
-    if (!STDIO) {
-      //p.runHttpServer();
-    } else {
-      Runtime.getRuntime().addShutdownHook(new Thread() {
-        public void run() {
-          synchronized (p) {
-            p.notify();
-          }
+    Runtime.getRuntime().addShutdownHook(new Thread() {
+      public void run() {
+        synchronized (p) {
+          p.notify();
         }
-      });
-      synchronized (p) {
-        p.wait();
-        p.mcpServer.closeGracefully();
       }
+    });
+    synchronized (p) {
+      p.wait();
+      p.mcpServer.closeGracefully();
     }
   }
 

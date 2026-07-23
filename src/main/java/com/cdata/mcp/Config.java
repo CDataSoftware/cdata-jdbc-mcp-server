@@ -19,11 +19,15 @@ import static com.cdata.mcp.StringUtil.isNullOrEmpty;
 
 public class Config {
   private static final String PREFIX = "Prefix";
+  private static final String SERVER_NAME = "ServerName";
+  private static final String SERVER_VERSION = "ServerVersion";
   private static final String DRIVER = "DriverClass";
   private static final String DRIVER_JAR = "DriverPath";
   private static final String JDBC_URL = "JdbcUrl";
   private static final String TABLES = "Tables";
   private static final String LOG_FILE = "LogFile";
+
+  private static final String DEFAULT_SERVER_VERSION = "1.0";
 
   // following properties will be discovered dynamically from driver
   private static final String ID_QUOTE_OPEN_CHAR = "IDENTIFIER_QUOTE_OPEN_CHAR";
@@ -33,6 +37,9 @@ public class Config {
   private Properties props = new Properties();
   private Properties sqlInfo = new Properties();
   private Driver driver;
+  // Held for the process lifetime: the JDBC driver loads classes from this
+  // loader lazily on connect, so it must not be closed while the server runs.
+  private URLClassLoader driverClassLoader;
   private String defCatalog;
   private String defSchema;
 
@@ -71,10 +78,12 @@ public class Config {
   }
 
   public String getServerName() {
-    return this.getPrefix();
+    String name = this.props.getProperty(SERVER_NAME);
+    return isNullOrEmpty(name) ? this.getPrefix() : name;
   }
   public String getServerVersion() {
-    return "1.0";
+    String version = this.props.getProperty(SERVER_VERSION);
+    return isNullOrEmpty(version) ? DEFAULT_SERVER_VERSION : version;
   }
   public String getPrefix() {
     return this.props.getProperty(PREFIX);
@@ -100,16 +109,14 @@ public class Config {
     return completeTableList(entries);
   }
   public String getIdentifierQuotes() {
-    return this.sqlInfo.getProperty(ID_QUOTE_OPEN_CHAR)
-        + this.sqlInfo.getProperty(ID_QUOTE_CLOSE_CHAR);
+    return this.sqlInfo.getProperty(ID_QUOTE_OPEN_CHAR, "")
+        + this.sqlInfo.getProperty(ID_QUOTE_CLOSE_CHAR, "");
   }
   public boolean supportsMultipleCatalogs() {
-    String val = this.sqlInfo.getProperty(SUPPORTS_MULTIPLE_CATALOGS);
-    return val.equalsIgnoreCase("YES");
+    return "YES".equalsIgnoreCase(this.sqlInfo.getProperty(SUPPORTS_MULTIPLE_CATALOGS));
   }
   public boolean supportsMultipleSchemas() {
-    String val = this.sqlInfo.getProperty(SUPPORTS_MULTIPLE_SCHEMAS);
-    return val.equalsIgnoreCase("YES");
+    return "YES".equalsIgnoreCase(this.sqlInfo.getProperty(SUPPORTS_MULTIPLE_SCHEMAS));
   }
   public String defaultCatalog() {
     return this.defCatalog;
@@ -120,13 +127,6 @@ public class Config {
 
   public String getLogFile() {
     return this.props.getProperty(LOG_FILE);
-  }
-
-  public String quoteIdentifier(String id) {
-    String open = this.sqlInfo.getProperty(ID_QUOTE_OPEN_CHAR);
-    String close = this.sqlInfo.getProperty(ID_QUOTE_CLOSE_CHAR);
-    // TODO: Properly escape things
-    return open + id + close;
   }
 
   public Connection newConnection() throws SQLException {
@@ -160,13 +160,13 @@ public class Config {
   }
 
   private void loadDriver() throws Exception {
-    URLClassLoader ucl = new URLClassLoader(
+    this.driverClassLoader = new URLClassLoader(
         new URL[] {
             new File(this.getDriverJar()).toURI().toURL(),
         },
         this.getClass().getClassLoader()
     );
-    Class dc = ucl.loadClass(this.getDriver());
+    Class<?> dc = this.driverClassLoader.loadClass(this.getDriver());
     this.driver = (Driver)dc.getDeclaredConstructor().newInstance();
 
     loadSqlInfo();
@@ -188,17 +188,19 @@ public class Config {
   private void retrieveDefaultCatalogAndSchema(Connection cn) throws SQLException {
     DatabaseMetaData meta = cn.getMetaData();
     try (ResultSet rs = meta.getSchemas()) {
-      rs.next();
-      this.defCatalog = rs.getString("TABLE_CATALOG");
-      this.defSchema = rs.getString("TABLE_SCHEM");
+      if (rs.next()) {
+        this.defCatalog = rs.getString("TABLE_CATALOG");
+        this.defSchema = rs.getString("TABLE_SCHEM");
+      }
     }
   }
 
   private void retrieveDefaultCatalog(Connection cn) throws SQLException {
     DatabaseMetaData meta = cn.getMetaData();
     try (ResultSet rs = meta.getCatalogs()) {
-      rs.next();
-      this.defCatalog = rs.getString(1);
+      if (rs.next()) {
+        this.defCatalog = rs.getString(1);
+      }
     }
   }
 

@@ -51,8 +51,10 @@ public class RunQueryTool implements ITool {
   public McpSchema.CallToolResult run(Map<String, Object> args) {
     String sql = (String)args.get("sql");
     this.logger.info("RunQueryTool({})", sql);
+    requireSelect(sql);
     try {
       try (Connection cn = config.newConnection()) {
+        trySetReadOnly(cn);
         List<McpSchema.Content> content = new ArrayList<>();
         String csv = queryToCsv(cn, sql);
 
@@ -71,6 +73,27 @@ public class RunQueryTool implements ITool {
   private String queryToCsv(Connection cn, String sql) throws SQLException {
     try (Statement st = cn.createStatement()) {
       return CsvUtils.resultSetToCsv(st.executeQuery(sql));
+    }
+  }
+
+  // This tool only exposes reads. Reject anything that isn't a SELECT/WITH so a
+  // driver that tolerates DML via executeQuery can't be used to mutate data.
+  private static void requireSelect(String sql) {
+    if (sql == null) {
+      throw new RuntimeException("ERROR: No SQL statement was provided.");
+    }
+    String trimmed = sql.stripLeading().toUpperCase();
+    if (!trimmed.startsWith("SELECT") && !trimmed.startsWith("WITH")) {
+      throw new RuntimeException("ERROR: Only SELECT statements are allowed.");
+    }
+  }
+
+  // Best-effort defense in depth; some drivers don't support read-only mode.
+  private void trySetReadOnly(Connection cn) {
+    try {
+      cn.setReadOnly(true);
+    } catch (SQLException ex) {
+      this.logger.debug("Connection does not support read-only mode: {}", ex.getMessage());
     }
   }
 
