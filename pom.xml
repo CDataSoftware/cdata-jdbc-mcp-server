@@ -50,6 +50,21 @@
     </build>
 
 
+    <!-- Aligns every Jackson module (databind, core, annotations, dataformat-yaml)
+         on one patched 2.x line, overriding the older Jackson pulled transitively
+         by mcp-core. Keeps us ahead of the jackson-databind CVEs. -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>2.22.1</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- mcp-json-jackson2 pulls in mcp-core and keeps JSON on Jackson 2
              (the default 'mcp' bundle would pull Jackson 3 instead). -->
@@ -58,12 +73,10 @@
             <artifactId>mcp-json-jackson2</artifactId>
             <version>2.0.0</version>
         </dependency>
-        <!-- Used directly by JsonSchemaBuilder; pinned so we don't rely on the
-             transitive version from mcp-json-jackson2. -->
+        <!-- Used directly by JsonSchemaBuilder; version managed by jackson-bom above. -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
-            <version>2.18.3</version>
         </dependency>
         <dependency>
             <groupId>org.slf4j</groupId>
