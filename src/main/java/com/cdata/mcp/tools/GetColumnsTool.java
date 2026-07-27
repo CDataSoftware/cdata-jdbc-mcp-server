@@ -3,8 +3,9 @@ package com.cdata.mcp.tools;
 import com.cdata.mcp.*;
 
 import static com.cdata.mcp.StringUtil.*;
-import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -21,22 +22,23 @@ public class GetColumnsTool implements ITool {
     this.config = config;
   }
 
-  public void register(McpServer.SyncSpec mcp) throws Exception {
-    String schema = new JsonSchemaBuilder()
-        .addString("catalog", "The catalog name")
-        .addString("schema", "The schema name")
-        .addString("table", "The table name")
-        .required("table")
-        .build();
-    mcp.tool(
-        new McpSchema.Tool(
-            config.getPrefix() + "_get_columns",
+  public SyncToolSpecification specification() throws Exception {
+    Tool tool = Tool.builder()
+        .name(config.getPrefix() + "_get_columns")
+        .description(
             "Retrieves a list of fields, dimensions, or measures (as columns) for an object, entity or collection (table). Use the `" + config.getPrefix() + "_get_tables` tool to get a list of available tables. " +
-                Constants.FORMAT_DESC,
-            schema
-        ),
-        this::run
-    );
+                Constants.FORMAT_DESC)
+        .inputSchema(new JsonSchemaBuilder()
+            .addString("catalog", "The catalog name")
+            .addString("schema", "The schema name")
+            .addString("table", "The table name")
+            .required("table")
+            .buildMap())
+        .build();
+    return SyncToolSpecification.builder()
+        .tool(tool)
+        .callHandler((exchange, request) -> run(request.arguments()))
+        .build();
   }
 
   @Override
@@ -48,15 +50,11 @@ public class GetColumnsTool implements ITool {
     this.logger.info("GetColumnsTool({}, {}, {})", catalog, schema, table);
     try {
       try (Connection cn = config.newConnection()) {
-        List<McpSchema.Content> content = new ArrayList<>();
         String csv = columnsToCsv(cn, catalog, schema, table);
-
-        List<McpSchema.Role> roles = new ArrayList<>();
-        roles.add(McpSchema.Role.USER);
-        content.add(
-            new McpSchema.TextContent(roles, 1.0, csv)
-        );
-        return new McpSchema.CallToolResult(content, false);
+        return McpSchema.CallToolResult.builder()
+            .content(List.of(new McpSchema.TextContent(csv)))
+            .isError(false)
+            .build();
       }
     } catch ( Exception ex ) {
       throw new RuntimeException("ERROR: " + ex.getMessage());

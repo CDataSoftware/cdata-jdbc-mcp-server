@@ -1,6 +1,7 @@
 package com.cdata.mcp;
 
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 import com.cdata.mcp.resources.TableMetadataResource;
@@ -9,15 +10,18 @@ import com.cdata.mcp.tools.GetTablesTool;
 import com.cdata.mcp.tools.RunQueryTool;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
-import io.modelcontextprotocol.server.transport.StdioServerTransport;
+import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
-import io.modelcontextprotocol.spec.ServerMcpTransport;
+import io.modelcontextprotocol.spec.McpServerTransportProvider;
 
 public class Program {
-  
-  private ServerMcpTransport transport;
+
+  private McpServerTransportProvider transport;
   private Config config;
   private McpSyncServer mcpServer;
 
@@ -32,25 +36,23 @@ public class Program {
       System.exit(-1);
     }
 
-    this.transport = new StdioServerTransport(new ObjectMapper());
+    McpJsonMapper jsonMapper = new JacksonMcpJsonMapper(new ObjectMapper());
+    this.transport = new StdioServerTransportProvider(jsonMapper);
   }
 
   public void configureMcp() throws Exception {
-    McpServer.SyncSpec spec =
-        McpServer.sync(this.transport)
-            .serverInfo(this.config.getServerName(), this.config.getServerVersion())
-            .capabilities(
-                McpSchema.ServerCapabilities.builder()
-                    .tools(true)
-                    .resources(false, true)
-                    //.logging()
-                    .build()
-            );
-
-    registerResources(this.config, spec);
-    registerTools(this.config, spec);
-
-    this.mcpServer = spec.build();
+    this.mcpServer = McpServer.sync(this.transport)
+        .serverInfo(this.config.getServerName(), this.config.getServerVersion())
+        .capabilities(
+            McpSchema.ServerCapabilities.builder()
+                .tools(true)
+                .resources(false, true)
+                //.logging()
+                .build()
+        )
+        .tools(buildToolSpecs(this.config))
+        .resources(buildResourceSpecs(this.config))
+        .build();
   }
 
   public static void main(String[] args) throws Exception {
@@ -75,24 +77,25 @@ public class Program {
     }
   }
 
-  private static void registerResources(Config config, McpServer.SyncSpec mcp) throws SQLException {
-    List<Table> tables = config.getTables();
+  private static List<McpServerFeatures.SyncResourceSpecification> buildResourceSpecs(Config config) throws SQLException {
     TableMetadataResource resource = new TableMetadataResource(config);
-
-    for (Table r : tables) {
-      resource.register(mcp, r);
+    List<McpServerFeatures.SyncResourceSpecification> specs = new ArrayList<>();
+    for (Table t : config.getTables()) {
+      specs.add(resource.specification(t));
     }
+    return specs;
   }
-  private static void registerTools(Config config, McpServer.SyncSpec mcp) throws Exception {
+
+  private static List<McpServerFeatures.SyncToolSpecification> buildToolSpecs(Config config) throws Exception {
     ITool[] tools = new ITool[] {
         new GetTablesTool(config),
         new GetColumnsTool(config),
         new RunQueryTool(config)
     };
+    List<McpServerFeatures.SyncToolSpecification> specs = new ArrayList<>();
     for (ITool tool : tools) {
-      if (tool != null) {
-        tool.register(mcp);
-      }
+      specs.add(tool.specification());
     }
+    return specs;
   }
 }

@@ -1,9 +1,7 @@
 package com.cdata.mcp.resources;
 
 import com.cdata.mcp.*;
-import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpServerFeatures;
-import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.spec.McpSchema;
 
 import java.sql.Connection;
@@ -26,17 +24,19 @@ public class TableMetadataResource implements IResource {
   }
 
   @Override
-  public void register(McpServer.SyncSpec mcp, Table table) {
+  public McpServerFeatures.SyncResourceSpecification specification(Table table) {
     String uri = config.getMcpScheme() + table.urlPath();
-    McpServerFeatures.SyncResourceRegistration resource = new McpServerFeatures.SyncResourceRegistration(
-        new McpSchema.Resource(uri, table.fullName(), "List of columns for table " + table.fullName(), CsvUtils.MIME, null),
-        this::run
+    McpSchema.Resource resource = McpSchema.Resource.builder(uri, table.fullName())
+        .description("List of columns for table " + table.fullName())
+        .mimeType(CsvUtils.MIME)
+        .build();
+    return new McpServerFeatures.SyncResourceSpecification(
+        resource,
+        (exchange, request) -> run(request)
     );
-    mcp.resources(resource);
   }
 
-  @Override
-  public McpSchema.ReadResourceResult run(McpSchema.ReadResourceRequest args) {
+  private McpSchema.ReadResourceResult run(McpSchema.ReadResourceRequest args) {
     try {
       Table table = Table.fromUri(args.uri());
 

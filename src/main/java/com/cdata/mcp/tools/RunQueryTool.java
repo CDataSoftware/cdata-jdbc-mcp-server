@@ -1,7 +1,7 @@
 package com.cdata.mcp.tools;
 
 import com.cdata.mcp.*;
-import io.modelcontextprotocol.server.McpServer;
+import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.Tool;
 import org.slf4j.Logger;
@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -23,7 +22,7 @@ public class RunQueryTool implements ITool {
   }
 
   @Override
-  public void register(McpServer.SyncSpec mcp) throws Exception {
+  public SyncToolSpecification specification() throws Exception {
     String quotes = this.config.getIdentifierQuotes();
     String prefix = this.config.getPrefix();
     String description = "The SELECT statement to execute. "
@@ -34,17 +33,15 @@ public class RunQueryTool implements ITool {
         + "Valid clauses: FROM, INNER JOIN, LEFT JOIN, GROUP BY, ORDER BY, LIMIT/OFFSET. "
         + Constants.FORMAT_DESC;
 
-    String schema = new JsonSchemaBuilder()
-        .addString("sql", description)
+    Tool tool = Tool.builder()
+        .name(prefix + "_run_query")
+        .description("Execute a SQL SELECT statement.")
+        .inputSchema(new JsonSchemaBuilder().addString("sql", description).buildMap())
         .build();
-    mcp.tool(
-        new Tool(
-            prefix + "_run_query",
-            "Execute a SQL SELECT statement.",
-            schema
-        ),
-        this::run
-    );
+    return SyncToolSpecification.builder()
+        .tool(tool)
+        .callHandler((exchange, request) -> run(request.arguments()))
+        .build();
   }
 
   @Override
@@ -55,15 +52,11 @@ public class RunQueryTool implements ITool {
     try {
       try (Connection cn = config.newConnection()) {
         trySetReadOnly(cn);
-        List<McpSchema.Content> content = new ArrayList<>();
         String csv = queryToCsv(cn, sql);
-
-        List<McpSchema.Role> roles = new ArrayList<>();
-        roles.add(McpSchema.Role.USER);
-        content.add(
-            new McpSchema.TextContent(roles, 1.0, csv)
-        );
-        return new McpSchema.CallToolResult(content, false);
+        return McpSchema.CallToolResult.builder()
+            .content(List.of(new McpSchema.TextContent(csv)))
+            .isError(false)
+            .build();
       }
     } catch ( Exception ex ) {
       throw new RuntimeException("ERROR: " + ex.getMessage());
